@@ -941,16 +941,9 @@ struct SettingsView: View {
 
 @main
 struct OpenCodeGoApp: App {
-    @StateObject private var model = StatusModel()
-    @StateObject private var loc = Localization()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra {
-            PanelView(model: model)
-                .environmentObject(loc)
-        } label: {
-            MenuBarLabelView(model: model)
-        }
-        .menuBarExtraStyle(.window)
+        Settings { EmptyView() }
     }
 }
