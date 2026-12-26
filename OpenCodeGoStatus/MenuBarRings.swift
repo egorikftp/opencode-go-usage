@@ -1,7 +1,6 @@
 import AppKit
 import CoreText
 import OpenCodeGoDomain
-import SwiftUI
 
 /// Draws the three usage windows as compact progress rings for the menu bar.
 enum MenuBarRingsRenderer {
@@ -96,20 +95,3 @@ enum MenuBarRingsRenderer {
     }
 }
 
-struct MenuBarLabelView: View {
-    @ObservedObject var model: StatusModel
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        if model.menuBarFormat == .rings {
-            if model.windows.isEmpty {
-                Text("OC").monospacedDigit()
-            } else {
-                Image(nsImage: MenuBarRingsRenderer.render(windows: model.windows, dark: colorScheme == .dark))
-                    .renderingMode(.original)
-            }
-        } else {
-            Text(model.menuLabel).monospacedDigit()
-        }
-    }
-}
