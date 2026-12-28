@@ -21,7 +21,7 @@ class RefreshingTimeoutWorker(
         try {
             OpenCodeGoWidget().updateAll(context)
         } catch (_: Exception) {
-            // The launcher may have no widgets left; nothing to repaint.
+            // The launcher may have no widgets left or Glance is unavailable.
         }
         return Result.success()
     }
