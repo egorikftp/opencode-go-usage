@@ -77,23 +77,11 @@ import com.egoriku.opencodego.domain.UsageWindow as DomainUsageWindow
 import com.egoriku.opencodegostatus.R
 import com.egoriku.opencodegostatus.data.AppLanguage
 import com.egoriku.opencodegostatus.data.DeviceAuthorization
-import com.egoriku.opencodegostatus.data.LatestRelease
 import com.egoriku.opencodegostatus.data.Localization
 import com.egoriku.opencodegostatus.data.SettingsStore
 import com.egoriku.opencodegostatus.data.WidgetFormat
 import com.egoriku.opencodegostatus.data.StoredErrorKind
 import com.egoriku.opencodegostatus.data.WidgetState
-
-internal enum class UpdateFailureKind { CHECK, DOWNLOAD, INSTALL }
-
-internal sealed interface UpdateCheckState {
-    data object Idle : UpdateCheckState
-    data object Checking : UpdateCheckState
-    data object UpToDate : UpdateCheckState
-    data class Downloading(val release: LatestRelease, val progress: Int?) : UpdateCheckState
-    data class Ready(val release: LatestRelease) : UpdateCheckState
-    data class Failed(val kind: UpdateFailureKind) : UpdateCheckState
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
