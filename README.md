@@ -70,12 +70,12 @@ The debug APK is written to `android/app/build/outputs/apk/debug/`. Install with
 
 ## Release signing
 
-By default CI release builds are signed with the Android debug key and ad-hoc macOS signing so they stay installable without repository secrets. To publish production-signed artifacts, add repository secrets:
+Android release builds require repository secrets and fail if they are missing, because debug-signed APKs receive a different certificate on every CI runner and cannot update an installed app:
 
-- Android: `ANDROID_KEYSTORE_BASE64` (base64 of the release `.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
-- macOS: `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`, `MACOS_TEAM_ID`, plus optional `MACOS_NOTARY_APPLE_ID` and `MACOS_NOTARY_PASSWORD` for notarization.
+- Android (required): `ANDROID_KEYSTORE_BASE64` (base64 of the release `.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Keep the keystore and passwords backed up: every future update must be signed with the same key.
+- macOS (optional): `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`, `MACOS_TEAM_ID`, plus optional `MACOS_NOTARY_APPLE_ID` and `MACOS_NOTARY_PASSWORD` for notarization; without them the macOS app is built ad-hoc.
 
-Locally the release keystore can be supplied with Gradle properties: `-PreleaseKeystorePath=... -PreleaseKeystorePassword=... -PreleaseKeyAlias=... -PreleaseKeyPassword=...`.
+Locally the release keystore can be supplied with Gradle properties: `-PreleaseKeystorePath=... -PreleaseKeystorePassword=... -PreleaseKeyAlias=... -PreleaseKeyPassword=...`; without them local `assembleRelease` falls back to debug signing.
 
 ## Authentication
 
