@@ -48,6 +48,7 @@ struct VisualEffectBackground: NSViewRepresentable {
 final class StatusMenuController: NSObject {
     private let model: StatusModel
     private let loc: Localization
+    private let updater: UpdateController
     private var statusItem: NSStatusItem?
     private var panel: StatusPanel?
     private var hostingController: AutoSizingHostingController?
@@ -57,9 +58,10 @@ final class StatusMenuController: NSObject {
     private var resignObserver: NSObjectProtocol?
     private var themeObserver: NSObjectProtocol?
 
-    init(model: StatusModel, loc: Localization) {
+    init(model: StatusModel, loc: Localization, updater: UpdateController) {
         self.model = model
         self.loc = loc
+        self.updater = updater
     }
 
     func start() {
@@ -149,6 +151,7 @@ final class StatusMenuController: NSObject {
         let root = AnyView(
             PanelView(model: model)
                 .environmentObject(loc)
+                .environmentObject(updater)
                 .background(VisualEffectBackground(material: .popover, blendingMode: .behindWindow))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(
@@ -254,8 +257,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = StatusModel()
         let loc = Localization()
-        let controller = StatusMenuController(model: model, loc: loc)
+        let updater = UpdateController(loc: loc)
+        let controller = StatusMenuController(model: model, loc: loc, updater: updater)
         menuController = controller
         controller.start()
+        DispatchQueue.main.async {
+            updater.checkAndDownload()
+        }
     }
 }

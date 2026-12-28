@@ -1,9 +1,10 @@
 import Foundation
 import OpenCodeGoDomain
 
-struct LatestRelease {
+struct LatestRelease: Equatable {
     let tag: String
     let url: URL
+    let assetURL: URL?
 }
 
 enum UpdateCheckResult {
@@ -29,8 +30,31 @@ enum UpdateChecker {
             return .failed
         }
         if VersionComparator().isNewer(candidate: tag, current: currentVersion) {
-            return .available(LatestRelease(tag: tag, url: releaseURL))
+            return .available(
+                LatestRelease(
+                    tag: tag,
+                    url: releaseURL,
+                    assetURL: macOSAssetURL(in: root, tag: tag)
+                )
+            )
         }
         return .upToDate
+    }
+
+    private static func macOSAssetURL(in root: [String: Any], tag: String) -> URL? {
+        let assets = root["assets"] as? [[String: Any]] ?? []
+        let candidates = assets.compactMap { asset -> (name: String, url: URL)? in
+            guard let name = asset["name"] as? String,
+                  let urlString = asset["browser_download_url"] as? String,
+                  let url = URL(string: urlString) else { return nil }
+            return (name, url)
+        }
+        let expectedName = "OpenCodeGoStatus-macOS-\(tag).zip"
+        if let exact = candidates.first(where: { $0.name == expectedName }) {
+            return exact.url
+        }
+        return candidates.first {
+            $0.name.hasPrefix("OpenCodeGoStatus-macOS-") && $0.name.hasSuffix(".zip")
+        }?.url
     }
 }
