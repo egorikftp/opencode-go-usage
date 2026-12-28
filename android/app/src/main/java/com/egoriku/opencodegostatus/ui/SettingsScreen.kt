@@ -61,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,18 +76,23 @@ import com.egoriku.opencodego.domain.UsageLevel
 import com.egoriku.opencodego.domain.UsageWindow as DomainUsageWindow
 import com.egoriku.opencodegostatus.R
 import com.egoriku.opencodegostatus.data.AppLanguage
-import com.egoriku.opencodegostatus.data.AppStrings
 import com.egoriku.opencodegostatus.data.DeviceAuthorization
 import com.egoriku.opencodegostatus.data.LatestRelease
 import com.egoriku.opencodegostatus.data.Localization
 import com.egoriku.opencodegostatus.data.SettingsStore
 import com.egoriku.opencodegostatus.data.WidgetFormat
+import com.egoriku.opencodegostatus.data.StoredErrorKind
 import com.egoriku.opencodegostatus.data.WidgetState
+
+internal sealed interface UpdateCheckState {
+    data object UpToDate : UpdateCheckState
+    data object Error : UpdateCheckState
+    data class Available(val release: LatestRelease) : UpdateCheckState
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsScreen(
-    strings: AppStrings,
     language: AppLanguage,
     apiKey: String,
     oauthSignedIn: Boolean,
@@ -102,8 +108,7 @@ internal fun SettingsScreen(
     refreshing: Boolean,
     saved: Boolean,
     version: String,
-    updateStatus: String?,
-    latestRelease: LatestRelease?,
+    updateState: UpdateCheckState?,
     onCheckUpdates: () -> Unit,
     onOpenRelease: () -> Unit,
     onOpenConsole: () -> Unit,
@@ -126,8 +131,8 @@ internal fun SettingsScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text(strings.appName) },
-                subtitle = { Text(strings.settings) },
+                title = { Text(stringResource(R.string.app_name)) },
+                subtitle = { Text(stringResource(R.string.action_settings)) },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -155,7 +160,6 @@ internal fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 StatusCard(
-                    strings = strings,
                     language = language,
                     state = state,
                     nowMillis = nowMillis,
@@ -163,7 +167,6 @@ internal fun SettingsScreen(
                     onRefresh = onRefresh,
                 )
                 AccountCard(
-                    strings = strings,
                     apiKey = apiKey,
                     oauthSignedIn = oauthSignedIn,
                     oauthEmail = oauthEmail,
@@ -177,7 +180,6 @@ internal fun SettingsScreen(
                     onSignOut = onSignOut,
                 )
                 PreferencesCard(
-                    strings = strings,
                     language = language,
                     intervalMinutes = intervalMinutes,
                     thresholdAlerts = thresholdAlerts,
@@ -191,10 +193,8 @@ internal fun SettingsScreen(
                     onSave = onSave,
                 )
                 ActionsCard(
-                    strings = strings,
                     version = version,
-                    updateStatus = updateStatus,
-                    latestRelease = latestRelease,
+                    updateState = updateState,
                     onCheckUpdates = onCheckUpdates,
                     onOpenRelease = onOpenRelease,
                     onOpenConsole = onOpenConsole,
@@ -249,7 +249,6 @@ private fun SectionCard(
 
 @Composable
 private fun StatusCard(
-    strings: AppStrings,
     language: AppLanguage,
     state: WidgetState,
     nowMillis: Long,
@@ -257,6 +256,7 @@ private fun StatusCard(
     onRefresh: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val refreshingLabel = stringResource(R.string.status_refreshing)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -268,7 +268,7 @@ private fun StatusCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = strings.statusTitle,
+                    text = stringResource(R.string.status_title),
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     modifier = Modifier.weight(1f),
                 )
@@ -276,13 +276,13 @@ private fun StatusCard(
                     LoadingIndicator(
                         modifier = Modifier
                             .size(32.dp)
-                            .semantics { contentDescription = strings.statusRefreshing },
+                            .semantics { contentDescription = refreshingLabel },
                     )
                 } else {
                     FilledTonalIconButton(onClick = onRefresh) {
                         Icon(
                             painter = painterResource(R.drawable.ic_refresh),
-                            contentDescription = strings.refreshNow,
+                            contentDescription = stringResource(R.string.action_refresh_now),
                         )
                     }
                 }
@@ -292,10 +292,10 @@ private fun StatusCard(
             if (snapshot == null) {
                 val errorKind = state.errorKind
                 if (errorKind != null) {
-                    ErrorBanner(strings.error(errorKind, state.errorDetail))
+                    ErrorBanner(errorText(errorKind, state.errorDetail))
                 } else {
                     Text(
-                        text = strings.statusNoData,
+                        text = stringResource(R.string.status_no_data),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
@@ -307,14 +307,13 @@ private fun StatusCard(
                     }
                     MeterRow(
                         window = window,
-                        strings = strings,
                         language = language,
                         nowMillis = nowMillis,
                     )
                 }
 
                 if (state.errorKind != null) {
-                    ErrorBanner(strings.error(state.errorKind, state.errorDetail))
+                    ErrorBanner(errorText(state.errorKind, state.errorDetail))
                 }
 
                 Surface(
@@ -328,26 +327,34 @@ private fun StatusCard(
                         val endsAt = snapshot.endsAtEpochMillis
                         if (snapshot.cancelAtPeriodEnd) {
                             Text(
-                                text = strings.statusCancelled,
+                                text = stringResource(R.string.widget_cancelled),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.error,
                             )
                         } else if (endsAt != null) {
                             Text(
-                                text = strings.until(Localization.formatDate(endsAt, language)),
+                                text = stringResource(
+                                    R.string.widget_until,
+                                    Localization.formatDate(endsAt, language),
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                             )
                         }
                         Text(
-                            text = if (snapshot.extraUsage) strings.statusExtraOn else strings.statusExtraOff,
+                            text = stringResource(
+                                if (snapshot.extraUsage) R.string.status_extra_on else R.string.status_extra_off,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
                         state.updatedAtMillis?.let { updatedAt ->
                             Text(
-                                text = strings.updated(Localization.formatDateTime(updatedAt, language)),
+                                text = stringResource(
+                                    R.string.widget_updated,
+                                    Localization.formatDateTime(updatedAt, language),
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                             )
@@ -377,7 +384,6 @@ private fun ErrorBanner(message: String) {
 @Composable
 private fun MeterRow(
     window: DomainUsageWindow,
-    strings: AppStrings,
     language: AppLanguage,
     nowMillis: Long,
 ) {
@@ -393,7 +399,7 @@ private fun MeterRow(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = strings.windowTitle(window.id),
+                    text = windowTitleText(window.id),
                     style = MaterialTheme.typography.titleMediumEmphasized,
                 )
                 Text(
@@ -420,7 +426,8 @@ private fun MeterRow(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = strings.resets(
+                text = stringResource(
+                    R.string.widget_resets,
                     Localization.formatSkeleton(window.resetsAtEpochMillis, "MMMdjmm", language),
                 ),
                 style = MaterialTheme.typography.labelSmall,
@@ -439,7 +446,6 @@ private fun MeterRow(
 @Suppress("DEPRECATION") // OutlinedTextField + PasswordVisualTransformation is still the stable API in Material3 1.5.
 @Composable
 private fun AccountCard(
-    strings: AppStrings,
     apiKey: String,
     oauthSignedIn: Boolean,
     oauthEmail: String?,
@@ -452,7 +458,7 @@ private fun AccountCard(
     onCancelSignIn: () -> Unit,
     onSignOut: () -> Unit,
 ) {
-    SectionCard(title = strings.settingsAccount, icon = R.drawable.ic_account) {
+    SectionCard(title = stringResource(R.string.settings_account), icon = R.drawable.ic_account) {
         when {
             oauthSignedIn -> {
                 Row(
@@ -475,7 +481,7 @@ private fun AccountCard(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = strings.settingsSignedIn,
+                            text = stringResource(R.string.settings_signed_in),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         if (!oauthEmail.isNullOrBlank()) {
@@ -497,7 +503,7 @@ private fun AccountCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(strings.settingsSignOut)
+                    Text(stringResource(R.string.settings_sign_out))
                 }
             }
             deviceLogin != null -> {
@@ -511,7 +517,7 @@ private fun AccountCard(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = strings.settingsDeviceCode,
+                            text = stringResource(R.string.settings_device_code),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Text(
@@ -530,7 +536,7 @@ private fun AccountCard(
                                 onClick = onOpenPage,
                                 shapes = ButtonDefaults.shapes(),
                             ) {
-                                Text(strings.settingsOpenPage)
+                                Text(stringResource(R.string.settings_open_page))
                             }
                             TextButton(
                                 onClick = onCancelSignIn,
@@ -538,7 +544,7 @@ private fun AccountCard(
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 ),
                             ) {
-                                Text(strings.settingsCancel)
+                                Text(stringResource(R.string.settings_cancel))
                             }
                         }
                         Row(
@@ -550,7 +556,7 @@ private fun AccountCard(
                                 color = LocalContentColor.current,
                             )
                             Text(
-                                text = strings.settingsSigningIn,
+                                text = stringResource(R.string.settings_signing_in),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -564,7 +570,7 @@ private fun AccountCard(
                 ) {
                     LoadingIndicator(modifier = Modifier.size(28.dp))
                     Text(
-                        text = strings.settingsSigningIn,
+                        text = stringResource(R.string.settings_signing_in),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -581,12 +587,12 @@ private fun AccountCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(strings.settingsSignIn)
+                    Text(stringResource(R.string.settings_sign_in))
                 }
             }
         }
         signInError?.let { detail ->
-            ErrorBanner(strings.signInError(detail))
+            ErrorBanner(signInErrorText(detail))
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
@@ -596,9 +602,9 @@ private fun AccountCard(
             onValueChange = onApiKeyChange,
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
-            label = { Text(strings.settingsApiKey) },
-            placeholder = { Text(strings.settingsApiKeyPlaceholder) },
-            supportingText = { Text(strings.settingsApiKeyHint) },
+            label = { Text(stringResource(R.string.settings_api_key)) },
+            placeholder = { Text(stringResource(R.string.settings_api_key_placeholder)) },
+            supportingText = { Text(stringResource(R.string.settings_api_key_hint)) },
             leadingIcon = {
                 Icon(
                     painter = painterResource(R.drawable.ic_key),
@@ -614,7 +620,6 @@ private fun AccountCard(
 
 @Composable
 private fun PreferencesCard(
-    strings: AppStrings,
     language: AppLanguage,
     intervalMinutes: Int,
     thresholdAlerts: Boolean,
@@ -627,12 +632,12 @@ private fun PreferencesCard(
     onWidgetFormatChange: (WidgetFormat) -> Unit,
     onSave: () -> Unit,
 ) {
-    SectionCard(title = strings.settingsPreferences, icon = R.drawable.ic_settings) {
+    SectionCard(title = stringResource(R.string.settings_preferences), icon = R.drawable.ic_settings) {
         ChoiceRow(
-            title = strings.settingsLanguage,
+            title = stringResource(R.string.settings_language),
             options = AppLanguage.entries,
             selected = language,
-            label = { strings.languageLabel(it) },
+            label = { languageLabel(it) },
             onSelect = onLanguageChange,
         )
 
@@ -661,11 +666,11 @@ private fun PreferencesCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = strings.alertsTitle,
+                    text = stringResource(R.string.alerts_title),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    text = strings.alertsHint,
+                    text = stringResource(R.string.alerts_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -679,17 +684,17 @@ private fun PreferencesCard(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
 
         ChoiceRow(
-            title = strings.settingsRefresh,
+            title = stringResource(R.string.settings_refresh),
             options = SettingsStore.REFRESH_INTERVAL_OPTIONS,
             selected = intervalMinutes,
-            label = { strings.intervalLabel(it) },
+            label = { intervalLabel(it) },
             onSelect = onIntervalChange,
         )
         ChoiceRow(
-            title = strings.settingsWidgetFormat,
+            title = stringResource(R.string.settings_widget_format),
             options = WidgetFormat.entries,
             selected = widgetFormat,
-            label = { strings.widgetFormatLabel(it) },
+            label = { widgetFormatLabel(it) },
             onSelect = onWidgetFormatChange,
         )
 
@@ -705,23 +710,21 @@ private fun PreferencesCard(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(if (saved) strings.saved else strings.save)
+            Text(stringResource(if (saved) R.string.action_saved else R.string.action_save))
         }
     }
 }
 
 @Composable
 private fun ActionsCard(
-    strings: AppStrings,
     version: String,
-    updateStatus: String?,
-    latestRelease: LatestRelease?,
+    updateState: UpdateCheckState?,
     onCheckUpdates: () -> Unit,
     onOpenRelease: () -> Unit,
     onOpenConsole: () -> Unit,
     onAddWidget: () -> Unit,
 ) {
-    SectionCard(title = strings.settingsActions, icon = R.drawable.ic_console) {
+    SectionCard(title = stringResource(R.string.settings_actions), icon = R.drawable.ic_console) {
         FilledTonalButton(
             onClick = onOpenConsole,
             modifier = Modifier.fillMaxWidth(),
@@ -732,7 +735,7 @@ private fun ActionsCard(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(strings.console)
+            Text(stringResource(R.string.action_open_console))
         }
         FilledTonalButton(
             onClick = onAddWidget,
@@ -744,14 +747,14 @@ private fun ActionsCard(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(strings.addWidget)
+            Text(stringResource(R.string.action_add_widget))
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = strings.appVersion(version),
+                text = stringResource(R.string.app_version, version),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -765,22 +768,26 @@ private fun ActionsCard(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(strings.actionCheckUpdates)
+                Text(stringResource(R.string.action_check_updates))
             }
-            updateStatus?.let { status ->
-                Text(
-                    text = status,
+            when (updateState) {
+                UpdateCheckState.Error -> Text(
+                    text = stringResource(R.string.update_error),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            latestRelease?.let { release ->
-                TextButton(
+                UpdateCheckState.UpToDate -> Text(
+                    text = stringResource(R.string.update_up_to_date),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                is UpdateCheckState.Available -> TextButton(
                     onClick = onOpenRelease,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(strings.updateAvailable(release.tag))
+                    Text(stringResource(R.string.update_available, updateState.release.tag))
                 }
+                null -> Unit
             }
         }
     }
@@ -791,7 +798,7 @@ private fun <T> ChoiceRow(
     title: String,
     options: List<T>,
     selected: T,
-    label: (T) -> String,
+    label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -835,4 +842,64 @@ private fun usageColor(level: UsageLevel): Color {
         UsageLevel.WARNING -> if (dark) Color(0xFFF3C14B) else Color(0xFF8A5A00)
         UsageLevel.CRITICAL -> MaterialTheme.colorScheme.error
     }
+}
+
+@Composable
+private fun windowTitleText(id: String): String = when (id) {
+    "fiveHour" -> stringResource(R.string.window_five_hour)
+    "week" -> stringResource(R.string.window_week)
+    "month" -> stringResource(R.string.window_month)
+    else -> id
+}
+
+@Composable
+private fun languageLabel(language: AppLanguage): String = when (language) {
+    AppLanguage.SYSTEM -> stringResource(R.string.language_system)
+    AppLanguage.ENGLISH -> "English"
+    AppLanguage.RUSSIAN -> "Русский"
+}
+
+@Composable
+private fun intervalLabel(minutes: Int): String = when (minutes) {
+    15 -> stringResource(R.string.interval_15m)
+    30 -> stringResource(R.string.interval_30m)
+    60 -> stringResource(R.string.interval_1h)
+    180 -> stringResource(R.string.interval_3h)
+    1440 -> stringResource(R.string.interval_1d)
+    else -> "$minutes min"
+}
+
+@Composable
+private fun widgetFormatLabel(format: WidgetFormat): String = stringResource(
+    when (format) {
+        WidgetFormat.FULL -> R.string.widget_format_full
+        WidgetFormat.MONTH -> R.string.widget_format_month
+    },
+)
+
+@Composable
+private fun signInErrorText(detail: String): String {
+    val localized = when (detail) {
+        "expired_token" -> stringResource(R.string.oauth_error_expired_token)
+        "access_denied" -> stringResource(R.string.oauth_error_access_denied)
+        "invalid_grant" -> stringResource(R.string.oauth_error_invalid_grant)
+        "slow_down" -> stringResource(R.string.oauth_error_slow_down)
+        else -> detail
+    }
+    return stringResource(R.string.settings_sign_in_error, localized)
+}
+
+@Composable
+private fun errorText(kind: StoredErrorKind, detail: String?): String = when (kind) {
+    StoredErrorKind.NOT_CONFIGURED -> stringResource(R.string.error_not_configured)
+    StoredErrorKind.INVALID_KEY -> stringResource(R.string.error_invalid_key)
+    StoredErrorKind.SESSION_EXPIRED -> stringResource(R.string.error_session_expired)
+    StoredErrorKind.NO_GO_SUBSCRIPTION -> stringResource(R.string.error_no_go)
+    StoredErrorKind.INVALID_RESPONSE -> stringResource(R.string.error_invalid_response)
+    StoredErrorKind.NETWORK -> stringResource(R.string.error_network, detail.orEmpty())
+    StoredErrorKind.SERVER -> stringResource(
+        R.string.error_server,
+        detail?.toIntOrNull() ?: 0,
+    )
+    StoredErrorKind.OTHER -> stringResource(R.string.error_other, detail.orEmpty())
 }

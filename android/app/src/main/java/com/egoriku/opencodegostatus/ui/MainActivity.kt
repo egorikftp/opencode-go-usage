@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,17 +26,16 @@ import androidx.core.content.ContextCompat
 import androidx.glance.appwidget.updateAll
 import com.egoriku.opencodego.domain.DevicePollPolicy
 import com.egoriku.opencodego.domain.VersionComparator
-import com.egoriku.opencodegostatus.data.AppStrings
 import com.egoriku.opencodegostatus.data.AuthRepository
 import com.egoriku.opencodegostatus.data.DeviceAuthorization
 import com.egoriku.opencodegostatus.data.Localization
 import com.egoriku.opencodegostatus.data.SettingsStore
 import com.egoriku.opencodegostatus.data.StatusRepository
 import com.egoriku.opencodegostatus.data.UpdateChecker
-import com.egoriku.opencodegostatus.data.LatestRelease
 import com.egoriku.opencodegostatus.data.WidgetScheduler
 import com.egoriku.opencodegostatus.widget.OpenCodeGoWidget
 import com.egoriku.opencodegostatus.widget.OpenCodeGoWidgetReceiver
+import com.egoriku.opencodegostatus.R
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -55,6 +55,9 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             val store = remember { SettingsStore(appContext) }
             var language by remember { mutableStateOf(store.language) }
+            val localizedContext = remember(language) {
+                Localization.localizedContext(appContext, language)
+            }
             var apiKey by remember { mutableStateOf(store.apiKey) }
             var intervalMinutes by remember { mutableIntStateOf(store.refreshIntervalMinutes) }
             var thresholdAlerts by remember { mutableStateOf(store.thresholdAlerts) }
@@ -89,18 +92,13 @@ class MainActivity : ComponentActivity() {
             var signInError by remember { mutableStateOf<String?>(null) }
             var signInJob by remember { mutableStateOf<Job?>(null) }
             var signInGeneration by remember { mutableIntStateOf(0) }
-            var updateStatus by remember { mutableStateOf<String?>(null) }
-            var latestRelease by remember { mutableStateOf<LatestRelease?>(null) }
+            var updateState by remember { mutableStateOf<UpdateCheckState?>(null) }
             val currentVersion = remember {
                 runCatching {
                     appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
                 }.getOrNull() ?: "0.1.0"
             }
             val scope = rememberCoroutineScope()
-
-            val strings = remember(language) {
-                AppStrings(Localization.localizedContext(appContext, language))
-            }
 
             fun refresh() {
                 if (refreshing) return
@@ -265,97 +263,103 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            OpenCodeGoTheme {
-                SettingsScreen(
-                    strings = strings,
-                    language = language,
-                    apiKey = apiKey,
-                    oauthSignedIn = oauthSignedIn,
-                    oauthEmail = oauthEmail,
-                    deviceLogin = deviceLogin,
-                    signInPending = signInPending,
-                    signInError = signInError,
-                    intervalMinutes = intervalMinutes,
-                    thresholdAlerts = thresholdAlerts,
-                    widgetFormat = widgetFormat,
-                    state = widgetState,
-                    nowMillis = nowMillis,
-                    refreshing = refreshing,
-                    saved = saved,
-                    version = currentVersion,
-                    updateStatus = updateStatus,
-                    latestRelease = latestRelease,
-                    onCheckUpdates = {
-                        scope.launch {
-                            val release = UpdateChecker.latest()
-                            latestRelease = release?.takeIf {
-                                VersionComparator().isNewer(it.tag, currentVersion)
+            CompositionLocalProvider(LocalContext provides localizedContext) {
+                OpenCodeGoTheme {
+                    SettingsScreen(
+                        language = language,
+                        apiKey = apiKey,
+                        oauthSignedIn = oauthSignedIn,
+                        oauthEmail = oauthEmail,
+                        deviceLogin = deviceLogin,
+                        signInPending = signInPending,
+                        signInError = signInError,
+                        intervalMinutes = intervalMinutes,
+                        thresholdAlerts = thresholdAlerts,
+                        widgetFormat = widgetFormat,
+                        state = widgetState,
+                        nowMillis = nowMillis,
+                        refreshing = refreshing,
+                        saved = saved,
+                        version = currentVersion,
+                        updateState = updateState,
+                        onCheckUpdates = {
+                            scope.launch {
+                                val release = UpdateChecker.latest()
+                                updateState = when {
+                                    release == null -> UpdateCheckState.Error
+                                    VersionComparator().isNewer(release.tag, currentVersion) ->
+                                        UpdateCheckState.Available(release)
+                                    else -> UpdateCheckState.UpToDate
+                                }
                             }
-                            updateStatus = when {
-                                release == null -> strings.updateError
-                                latestRelease != null -> strings.updateAvailable(release.tag)
-                                else -> strings.updateUpToDate
+                        },
+                        onOpenRelease = {
+                            (updateState as? UpdateCheckState.Available)?.release?.let {
+                                openUrl(it.url)
                             }
-                        }
-                    },
-                    onOpenRelease = { latestRelease?.let { openUrl(it.url) } },
-                    onOpenConsole = { openUrl("https://opencode.ai/console") },
-                    onAddWidget = {
-                        val manager = AppWidgetManager.getInstance(appContext)
-                        val requested = Build.VERSION.SDK_INT >= 26 &&
-                            manager.isRequestPinAppWidgetSupported &&
-                            manager.requestPinAppWidget(
-                                ComponentName(appContext, OpenCodeGoWidgetReceiver::class.java),
-                                null,
-                                null,
-                            )
-                        if (!requested) {
-                            Toast.makeText(appContext, strings.widgetPinUnavailable, Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    onApiKeyChange = {
-                        apiKey = it
-                        saved = false
-                    },
-                    onLanguageChange = {
-                        language = it
-                        saved = false
-                    },
-                    onIntervalChange = {
-                        intervalMinutes = it
-                        saved = false
-                    },
-                    onThresholdAlertsChange = { setAlerts(it) },
-                    onWidgetFormatChange = {
-                        widgetFormat = it
-                        saved = false
-                    },
-                    onSave = {
-                        store.apiKey = apiKey.trim()
-                        store.language = language
-                        store.refreshIntervalMinutes = intervalMinutes
-                        store.widgetFormat = widgetFormat
-                        WidgetScheduler.schedule(appContext, intervalMinutes)
-                        saved = true
-                        refresh()
-                        scope.launch { OpenCodeGoWidget().updateAll(appContext) }
-                    },
-                    onRefresh = { refresh() },
-                    onSignIn = { startSignIn() },
-                    onOpenPage = { deviceLogin?.let { openAuthUrl(it.verificationUrl) } },
-                    onCancelSignIn = { cancelSignIn() },
-                    onSignOut = {
-                        cancelSignIn()
-                        scope.launch {
-                            val auth = AuthRepository(appContext)
-                            auth.revoke()
-                            store.clearOAuth()
-                            oauthSignedIn = false
-                            oauthEmail = null
+                        },
+                        onOpenConsole = { openUrl("https://opencode.ai/console") },
+                        onAddWidget = {
+                            val manager = AppWidgetManager.getInstance(appContext)
+                            val requested = Build.VERSION.SDK_INT >= 26 &&
+                                manager.isRequestPinAppWidgetSupported &&
+                                manager.requestPinAppWidget(
+                                    ComponentName(appContext, OpenCodeGoWidgetReceiver::class.java),
+                                    null,
+                                    null,
+                                )
+                            if (!requested) {
+                                Toast.makeText(
+                                    appContext,
+                                    localizedContext.getString(R.string.widget_pin_unavailable),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        },
+                        onApiKeyChange = {
+                            apiKey = it
+                            saved = false
+                        },
+                        onLanguageChange = {
+                            language = it
+                            saved = false
+                        },
+                        onIntervalChange = {
+                            intervalMinutes = it
+                            saved = false
+                        },
+                        onThresholdAlertsChange = { setAlerts(it) },
+                        onWidgetFormatChange = {
+                            widgetFormat = it
+                            saved = false
+                        },
+                        onSave = {
+                            store.apiKey = apiKey.trim()
+                            store.language = language
+                            store.refreshIntervalMinutes = intervalMinutes
+                            store.widgetFormat = widgetFormat
+                            WidgetScheduler.schedule(appContext, intervalMinutes)
+                            saved = true
                             refresh()
-                        }
-                    },
-                )
+                            scope.launch { OpenCodeGoWidget().updateAll(appContext) }
+                        },
+                        onRefresh = { refresh() },
+                        onSignIn = { startSignIn() },
+                        onOpenPage = { deviceLogin?.let { openAuthUrl(it.verificationUrl) } },
+                        onCancelSignIn = { cancelSignIn() },
+                        onSignOut = {
+                            cancelSignIn()
+                            scope.launch {
+                                val auth = AuthRepository(appContext)
+                                auth.revoke()
+                                store.clearOAuth()
+                                oauthSignedIn = false
+                                oauthEmail = null
+                                refresh()
+                            }
+                        },
+                    )
+                }
             }
         }
     }
