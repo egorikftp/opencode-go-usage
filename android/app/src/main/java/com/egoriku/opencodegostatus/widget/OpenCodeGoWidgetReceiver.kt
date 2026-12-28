@@ -10,10 +10,14 @@ import com.egoriku.opencodegostatus.data.WidgetScheduler
 class OpenCodeGoWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = OpenCodeGoWidget()
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        WidgetScheduler.refreshNow(context)
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
         val store = SettingsStore(context)
         WidgetScheduler.schedule(context, store.refreshIntervalMinutes)
-        WidgetScheduler.refreshNow(context)
     }
 }
