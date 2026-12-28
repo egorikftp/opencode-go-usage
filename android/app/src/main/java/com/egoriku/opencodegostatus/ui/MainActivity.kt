@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
         val appContext = applicationContext
 
         setContent {
+            val context = LocalContext.current
             val store = remember { SettingsStore(appContext) }
             var language by remember { mutableStateOf(store.language) }
             var apiKey by remember { mutableStateOf(store.apiKey) }
@@ -173,13 +174,11 @@ class MainActivity : ComponentActivity() {
             }
 
             fun openUrl(url: String) {
-                try {
-                    appContext.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                } catch (_: Exception) {
-                    // No browser installed; the URL is still shown on screen.
-                }
+                ExternalLinks.openInBrowser(appContext, url)
+            }
+
+            fun openAuthUrl(url: String) {
+                ExternalLinks.openAuthPage(context, url)
             }
 
             fun launchSignInFlow(initialDevice: DeviceAuthorization?, openBrowser: Boolean) {
@@ -207,7 +206,7 @@ class MainActivity : ComponentActivity() {
                         store.savePendingDevice(device)
                         deviceLogin = device
                     }
-                    if (openBrowser) openUrl(device.verificationUrl)
+                    if (openBrowser) openAuthUrl(device.verificationUrl)
                     val policy = DevicePollPolicy(device.expiresAtMillis, device.intervalSeconds)
                     var terminalError: String? = null
                     while (isActive) {
@@ -391,7 +390,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onRefresh = { refresh() },
                     onSignIn = { startSignIn() },
-                    onOpenPage = { deviceLogin?.let { openUrl(it.verificationUrl) } },
+                    onOpenPage = { deviceLogin?.let { openAuthUrl(it.verificationUrl) } },
                     onCancelSignIn = { cancelSignIn() },
                     onSignOut = {
                         cancelSignIn()
