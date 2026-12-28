@@ -277,14 +277,16 @@ private fun StatusCard(
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     modifier = Modifier.weight(1f),
                 )
-                if (refreshing) {
-                    LoadingIndicator(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .semantics { contentDescription = refreshingLabel },
-                    )
-                } else {
-                    FilledTonalIconButton(onClick = onRefresh) {
+                FilledTonalIconButton(
+                    onClick = { if (!refreshing) onRefresh() },
+                ) {
+                    if (refreshing) {
+                        LoadingIndicator(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .semantics { contentDescription = refreshingLabel },
+                        )
+                    } else {
                         Icon(
                             painter = painterResource(R.drawable.ic_refresh),
                             contentDescription = stringResource(R.string.action_refresh_now),
