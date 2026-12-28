@@ -20,6 +20,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       version_name: ${{ steps.version.outputs.version_name }}
       version_code: ${{ steps.version.outputs.version_code }}
+      has_macos_cert: ${{ steps.macos_signing.outputs.has_cert }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -43,6 +44,17 @@ jobs:
           echo "version_name=${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
           echo "version_code=$code" >> "$GITHUB_OUTPUT"
           echo "Next release: $tag (versionCode $code)"
+
+      - name: Check macOS signing secrets
+        id: macos_signing
+        env:
+          CERT_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+        run: |
+          if [ -n "$CERT_BASE64" ]; then
+            echo "has_cert=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_cert=false" >> "$GITHUB_OUTPUT"
+          fi
 
   android:
     needs: prepare
@@ -108,7 +120,44 @@ jobs:
 
   macos:
     needs: prepare
+    if: needs.prepare.outputs.has_macos_cert != 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      APP_VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+      APP_VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build macOS app in iDroid macOS guest
+        id: xcode
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@84a5f41f70956097befbd749592bf27a6d0f63d4 # v1.3.0
+        with:
+          free-disk-space: "true"
+          timeout: "3600"
+          command: |
+            set -eux
+            sh .github/scripts/build-macos-guest.sh "${{ needs.prepare.outputs.version_name }}" "${{ needs.prepare.outputs.version_code }}" "${{ needs.prepare.outputs.tag }}"
+
+      - name: Cleanup guest mount
+        if: always() && steps.xcode.outputs.cleanup != ''
+        env:
+          CLEANUP: ${{ steps.xcode.outputs.cleanup }}
+        run: bash "$CLEANUP"
+
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-artifacts
+          path: build/OpenCodeGoStatus-macOS-*.zip
+
+  macos-signed:
+    needs: prepare
+    if: needs.prepare.outputs.has_macos_cert == 'true'
     runs-on: macos-latest
+    timeout-minutes: 90
     env:
       APP_VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
       APP_VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
@@ -125,19 +174,7 @@ jobs:
           cache: gradle
           cache-dependency-path: android/gradle/libs.versions.toml
 
-      - name: Check macOS signing secrets
-        id: signing
-        env:
-          CERT_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
-        run: |
-          if [ -n "$CERT_BASE64" ]; then
-            echo "has_cert=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_cert=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Import macOS certificate
-        if: steps.signing.outputs.has_cert == 'true'
         env:
           MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -154,7 +191,6 @@ jobs:
           echo "KEYCHAIN_PATH=$KEYCHAIN" >> "$GITHUB_ENV"
 
       - name: Build signed macOS app
-        if: steps.signing.outputs.has_cert == 'true'
         env:
           MACOS_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
           MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
@@ -184,20 +220,6 @@ jobs:
           fi
           ditto -c -k --keepParent "$APP" "build/OpenCodeGoStatus-macOS-${RELEASE_TAG}.zip"
 
-      - name: Build macOS app (ad-hoc)
-        if: steps.signing.outputs.has_cert != 'true'
-        run: |
-          xcodebuild -project OpenCodeGoStatus.xcodeproj \
-            -scheme OpenCodeGoStatus \
-            -configuration Release \
-            -derivedDataPath build/DerivedData \
-            MARKETING_VERSION="$APP_VERSION_NAME" \
-            CURRENT_PROJECT_VERSION="$APP_VERSION_CODE" \
-            CODE_SIGNING_ALLOWED=NO build
-          ditto -c -k --keepParent \
-            build/DerivedData/Build/Products/Release/OpenCodeGoStatus.app \
-            "build/OpenCodeGoStatus-macOS-${RELEASE_TAG}.zip"
-
       - name: Upload macOS app
         uses: actions/upload-artifact@v7
         with:
@@ -205,7 +227,8 @@ jobs:
           path: build/OpenCodeGoStatus-macOS-*.zip
 
   publish:
-    needs: [prepare, android, macos]
+    needs: [prepare, android, macos, macos-signed]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
