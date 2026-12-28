@@ -92,18 +92,18 @@ private object WidgetColors {
     private fun color(day: Long, night: Long): ColorProvider =
         dayNightColorProvider(day = Color(day), night = Color(night))
 
-    val background = color(0xFFF5FBF5, 0xFF141B17)
-    val primaryText = color(0xFF171D1A, 0xFFDDE4DD)
-    val secondaryText = color(0xFF3F4943, 0xFFBFC9C1)
-    val tertiaryText = color(0xFF6F7972, 0xFF89938C)
-    val track = color(0xFFDDE4DD, 0xFF303732)
-    val normal = color(0xFF006B52, 0xFF7AD9B8)
+    val background = color(0xFFFFF8F5, 0xFF1E1512)
+    val primaryText = color(0xFF221A17, 0xFFF3DED7)
+    val secondaryText = color(0xFF51443E, 0xFFD8C2BA)
+    val tertiaryText = color(0xFF85736C, 0xFFA08D86)
+    val track = color(0xFFF2DFD7, 0xFF3C312D)
+    val normal = color(0xFFA43E1F, 0xFFFFB59C)
     val warning = color(0xFF8A5A00, 0xFFF3C14B)
     val critical = color(0xFFBA1A1A, 0xFFFFB4AB)
-    val icon = color(0xFF3F4943, 0xFFBFC9C1)
-    val buttonBackground = color(0xFFE3EAE3, 0xFF252C27)
-    val badgeBackground = color(0xFFFFDAD6, 0xFF5B1A1A)
-    val onAccent = color(0xFFFFFFFF, 0xFF003828)
+    val icon = color(0xFF51443E, 0xFFD8C2BA)
+    val buttonBackground = color(0xFFF8E8E2, 0xFF312723)
+    val badgeBackground = color(0xFFFFDAD6, 0xFF5C1A1A)
+    val onAccent = color(0xFFFFFFFF, 0xFF5E1B00)
 }
 
 @Composable
