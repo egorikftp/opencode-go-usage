@@ -84,10 +84,15 @@ import com.egoriku.opencodegostatus.data.WidgetFormat
 import com.egoriku.opencodegostatus.data.StoredErrorKind
 import com.egoriku.opencodegostatus.data.WidgetState
 
+internal enum class UpdateFailureKind { CHECK, DOWNLOAD, INSTALL }
+
 internal sealed interface UpdateCheckState {
+    data object Idle : UpdateCheckState
+    data object Checking : UpdateCheckState
     data object UpToDate : UpdateCheckState
-    data object Error : UpdateCheckState
-    data class Available(val release: LatestRelease) : UpdateCheckState
+    data class Downloading(val release: LatestRelease, val progress: Int?) : UpdateCheckState
+    data class Ready(val release: LatestRelease) : UpdateCheckState
+    data class Failed(val kind: UpdateFailureKind) : UpdateCheckState
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,9 +113,9 @@ internal fun SettingsScreen(
     refreshing: Boolean,
     saved: Boolean,
     version: String,
-    updateState: UpdateCheckState?,
+    updateState: UpdateCheckState,
     onCheckUpdates: () -> Unit,
-    onOpenRelease: () -> Unit,
+    onInstallUpdate: () -> Unit,
     onOpenConsole: () -> Unit,
     onAddWidget: () -> Unit,
     onApiKeyChange: (String) -> Unit,
@@ -196,7 +201,7 @@ internal fun SettingsScreen(
                     version = version,
                     updateState = updateState,
                     onCheckUpdates = onCheckUpdates,
-                    onOpenRelease = onOpenRelease,
+                    onInstallUpdate = onInstallUpdate,
                     onOpenConsole = onOpenConsole,
                     onAddWidget = onAddWidget,
                 )
@@ -718,9 +723,9 @@ private fun PreferencesCard(
 @Composable
 private fun ActionsCard(
     version: String,
-    updateState: UpdateCheckState?,
+    updateState: UpdateCheckState,
     onCheckUpdates: () -> Unit,
-    onOpenRelease: () -> Unit,
+    onInstallUpdate: () -> Unit,
     onOpenConsole: () -> Unit,
     onAddWidget: () -> Unit,
 ) {
@@ -760,6 +765,8 @@ private fun ActionsCard(
             )
             OutlinedButton(
                 onClick = onCheckUpdates,
+                enabled = updateState !is UpdateCheckState.Checking &&
+                    updateState !is UpdateCheckState.Downloading,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
@@ -771,23 +778,55 @@ private fun ActionsCard(
                 Text(stringResource(R.string.action_check_updates))
             }
             when (updateState) {
-                UpdateCheckState.Error -> Text(
-                    text = stringResource(R.string.update_error),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                UpdateCheckState.Idle -> Unit
+                UpdateCheckState.Checking -> UpdateStatusRow(
+                    text = stringResource(R.string.update_checking),
+                    busy = true,
                 )
-                UpdateCheckState.UpToDate -> Text(
+                UpdateCheckState.UpToDate -> UpdateStatusRow(
                     text = stringResource(R.string.update_up_to_date),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    busy = false,
                 )
-                is UpdateCheckState.Available -> TextButton(
-                    onClick = onOpenRelease,
-                    modifier = Modifier.fillMaxWidth(),
+                is UpdateCheckState.Downloading -> Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(stringResource(R.string.update_available, updateState.release.tag))
+                    UpdateStatusRow(
+                        text = stringResource(R.string.update_downloading, updateState.release.tag),
+                        busy = updateState.progress == null,
+                    )
+                    updateState.progress?.let { progress ->
+                        LinearProgressIndicator(
+                            progress = { progress / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-                null -> Unit
+                is UpdateCheckState.Ready -> Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.update_ready, updateState.release.tag),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = onInstallUpdate,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_update),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_install_update))
+                    }
+                }
+                is UpdateCheckState.Failed -> Text(
+                    text = updateFailureText(updateState.kind),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
     }
@@ -903,3 +942,29 @@ private fun errorText(kind: StoredErrorKind, detail: String?): String = when (ki
     )
     StoredErrorKind.OTHER -> stringResource(R.string.error_other, detail.orEmpty())
 }
+
+@Composable
+private fun UpdateStatusRow(text: String, busy: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (busy) {
+            LoadingIndicator(modifier = Modifier.size(20.dp))
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun updateFailureText(kind: UpdateFailureKind): String = stringResource(
+    when (kind) {
+        UpdateFailureKind.CHECK -> R.string.update_error
+        UpdateFailureKind.DOWNLOAD -> R.string.update_download_error
+        UpdateFailureKind.INSTALL -> R.string.update_install_error
+    },
+)

@@ -636,6 +636,7 @@ struct MeterRow: View {
 struct PanelView: View {
     @ObservedObject var model: StatusModel
     @EnvironmentObject private var loc: Localization
+    @EnvironmentObject private var updater: UpdateController
     @State private var showSettings = false
 
     var body: some View {
@@ -706,6 +707,11 @@ struct PanelView: View {
                     }
                 }
                 iconButton("arrow.clockwise", loc.t("action.refresh")) { model.refresh() }
+                if case .ready(let release) = updater.phase {
+                    iconButton("arrow.down.circle.fill", loc.t("updates.installReady", release.tag)) {
+                        updater.promptInstall()
+                    }
+                }
                 iconButton("gearshape", loc.t("action.settings")) { showSettings = true }
             }
         }
@@ -728,33 +734,32 @@ struct PanelView: View {
 struct SettingsView: View {
     @ObservedObject var model: StatusModel
     @EnvironmentObject private var loc: Localization
+    @EnvironmentObject private var updater: UpdateController
     @Binding var showSettings: Bool
     @State private var keyAtOpen = ""
-    @State private var updateStatus: String?
-    @State private var latestRelease: LatestRelease?
-    @State private var checkingUpdates = false
 
     private var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        updater.currentVersion
     }
 
-    private func checkUpdates() {
-        guard !checkingUpdates else { return }
-        checkingUpdates = true
-        updateStatus = nil
-        latestRelease = nil
-        Task {
-            let result = await UpdateChecker.latest(currentVersion: appVersion)
-            switch result {
-            case .available(let release):
-                latestRelease = release
-                updateStatus = loc.t("updates.available", release.tag)
-            case .upToDate:
-                updateStatus = loc.t("updates.upToDate")
-            case .failed:
-                updateStatus = loc.t("updates.failed")
-            }
-            checkingUpdates = false
+    private var updateBusy: Bool {
+        switch updater.phase {
+        case .checking, .downloading, .installing: return true
+        default: return false
+        }
+    }
+
+    private var updateStatusText: String? {
+        switch updater.phase {
+        case .idle: return nil
+        case .checking: return loc.t("updates.checking")
+        case .upToDate: return loc.t("updates.upToDate")
+        case .downloading(let release): return loc.t("updates.downloading", release.tag)
+        case .ready(let release): return loc.t("updates.ready", release.tag)
+        case .installing: return loc.t("updates.installing")
+        case .checkFailed: return loc.t("updates.failed")
+        case .downloadFailed: return loc.t("updates.downloadFailed")
+        case .installFailed: return loc.t("updates.installFailed")
         }
     }
 
@@ -917,21 +922,27 @@ struct SettingsView: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                 HStack(spacing: 8) {
-                    Button(loc.t("updates.check")) { checkUpdates() }
+                    Button(loc.t("updates.check")) { updater.checkAndDownload() }
                         .controlSize(.small)
-                        .disabled(checkingUpdates)
-                    if let release = latestRelease {
-                        Button(loc.t("updates.download", release.tag)) {
-                            NSWorkspace.shared.open(release.url)
-                        }
-                        .controlSize(.small)
+                        .disabled(updateBusy)
+                    if case .ready = updater.phase {
+                        Button(loc.t("updates.install")) { updater.installAndRestart() }
+                            .controlSize(.small)
                     }
                 }
-                if let status = updateStatus {
-                    Text(status)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                if let status = updateStatusText {
+                    HStack(spacing: 6) {
+                        if case .downloading = updater.phase {
+                            ProgressView().controlSize(.small)
+                        }
+                        if case .installing = updater.phase {
+                            ProgressView().controlSize(.small)
+                        }
+                        Text(status)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }

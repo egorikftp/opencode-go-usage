@@ -41,7 +41,15 @@
     <string name="app_version">Версия %1$s</string>
     <string name="action_check_updates">Проверить обновления</string>
     <string name="update_up_to_date">Обновлений нет</string>
-    <string name="update_available">Доступно обновление: %1$s</string>
+    <string name="update_checking">Проверяем обновления…</string>
+    <string name="update_downloading">Скачиваем %1$s…</string>
+    <string name="update_ready">Обновление %1$s готово к установке</string>
+    <string name="update_download_error">Не удалось скачать обновление</string>
+    <string name="update_install_error">Не удалось установить обновление</string>
+    <string name="action_install_update">Установить обновление</string>
+    <string name="action_later">Позже</string>
+    <string name="update_install_title">Установить обновление %1$s?</string>
+    <string name="update_install_message">Откроется системный установщик, чтобы завершить обновление.</string>
     <string name="update_error">Не удалось проверить обновления</string>
 
     <string name="settings_language">Язык</string>
