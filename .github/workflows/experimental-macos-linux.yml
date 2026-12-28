@@ -2,6 +2,9 @@ name: Experimental macOS build on Linux
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - experiment/macos-on-linux
 
 permissions:
   contents: read
