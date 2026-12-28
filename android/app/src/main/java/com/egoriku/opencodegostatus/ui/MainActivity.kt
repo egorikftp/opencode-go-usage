@@ -12,7 +12,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,7 +22,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -30,21 +31,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.glance.appwidget.updateAll
 import com.egoriku.opencodego.domain.DevicePollPolicy
-import com.egoriku.opencodego.domain.VersionComparator
 import com.egoriku.opencodegostatus.data.ApkInstaller
 import com.egoriku.opencodegostatus.data.AuthRepository
 import com.egoriku.opencodegostatus.data.DeviceAuthorization
-import com.egoriku.opencodegostatus.data.LatestRelease
 import com.egoriku.opencodegostatus.data.Localization
 import com.egoriku.opencodegostatus.data.SettingsStore
 import com.egoriku.opencodegostatus.data.StatusRepository
-import com.egoriku.opencodegostatus.data.UpdateChecker
-import com.egoriku.opencodegostatus.data.UpdateDownloader
 import com.egoriku.opencodegostatus.data.WidgetScheduler
 import com.egoriku.opencodegostatus.widget.OpenCodeGoWidget
 import com.egoriku.opencodegostatus.widget.OpenCodeGoWidgetReceiver
 import com.egoriku.opencodegostatus.R
-import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -55,6 +51,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private val updateViewModel: UpdateViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -101,75 +99,24 @@ class MainActivity : ComponentActivity() {
             var signInError by remember { mutableStateOf<String?>(null) }
             var signInJob by remember { mutableStateOf<Job?>(null) }
             var signInGeneration by remember { mutableIntStateOf(0) }
-            var updateState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
-            var downloadedApk by remember { mutableStateOf<File?>(null) }
-            var updateJob by remember { mutableStateOf<Job?>(null) }
-            var showInstallDialog by remember { mutableStateOf<LatestRelease?>(null) }
-            var promptedUpdateTag by rememberSaveable { mutableStateOf<String?>(null) }
-            val currentVersion = remember {
-                runCatching {
-                    appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
-                }.getOrNull() ?: "0.1.0"
-            }
+            val updateState by updateViewModel.state.collectAsState()
+            val installPrompt by updateViewModel.installPrompt.collectAsState()
+            val currentVersion = updateViewModel.currentVersion
             val scope = rememberCoroutineScope()
             val unknownSourcesLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
             ) {
                 if (ApkInstaller.canInstall(appContext)) {
-                    downloadedApk?.let { file ->
-                        if (!ApkInstaller.install(appContext, file)) {
-                            updateState = UpdateCheckState.Failed(UpdateFailureKind.INSTALL)
-                        }
-                    }
-                }
-            }
-
-            fun startUpdateCheck() {
-                val current = updateState
-                if (current is UpdateCheckState.Ready) {
-                    if (downloadedApk?.isFile == true) showInstallDialog = current.release
-                    return
-                }
-                if (current is UpdateCheckState.Checking ||
-                    current is UpdateCheckState.Downloading ||
-                    updateJob?.isActive == true
-                ) {
-                    return
-                }
-                updateJob = scope.launch {
-                    updateState = UpdateCheckState.Checking
-                    val release = UpdateChecker.latest()
-                    if (release == null) {
-                        updateState = UpdateCheckState.Failed(UpdateFailureKind.CHECK)
-                        return@launch
-                    }
-                    if (!VersionComparator().isNewer(release.tag, currentVersion)) {
-                        updateState = UpdateCheckState.UpToDate
-                        return@launch
-                    }
-                    updateState = UpdateCheckState.Downloading(release, null)
-                    val apk = UpdateDownloader.downloadApk(appContext, release) { progress ->
-                        val state = updateState
-                        if (state is UpdateCheckState.Downloading && state.release.tag == release.tag) {
-                            updateState = UpdateCheckState.Downloading(release, progress)
-                        }
-                    }
-                    if (apk == null) {
-                        updateState = UpdateCheckState.Failed(UpdateFailureKind.DOWNLOAD)
-                        return@launch
-                    }
-                    downloadedApk = apk
-                    updateState = UpdateCheckState.Ready(release)
-                    if (promptedUpdateTag != release.tag) {
-                        promptedUpdateTag = release.tag
-                        showInstallDialog = release
+                    val file = updateViewModel.downloadedApk.value
+                    if (file != null && !ApkInstaller.install(appContext, file)) {
+                        updateViewModel.markInstallFailed()
                     }
                 }
             }
 
             fun installUpdate() {
-                val file = downloadedApk?.takeIf { it.isFile } ?: run {
-                    updateState = UpdateCheckState.Failed(UpdateFailureKind.INSTALL)
+                val file = updateViewModel.downloadedApk.value?.takeIf { it.isFile } ?: run {
+                    updateViewModel.markInstallFailed()
                     return
                 }
                 if (!ApkInstaller.canInstall(appContext)) {
@@ -177,7 +124,7 @@ class MainActivity : ComponentActivity() {
                     return
                 }
                 if (!ApkInstaller.install(appContext, file)) {
-                    updateState = UpdateCheckState.Failed(UpdateFailureKind.INSTALL)
+                    updateViewModel.markInstallFailed()
                 }
             }
 
@@ -331,7 +278,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (store.hasCredentials) refresh()
-                startUpdateCheck()
+                updateViewModel.checkOnLaunch()
                 while (isActive) {
                     delay(60_000)
                     nowMillis = System.currentTimeMillis()
@@ -364,7 +311,7 @@ class MainActivity : ComponentActivity() {
                         saved = saved,
                         version = currentVersion,
                         updateState = updateState,
-                        onCheckUpdates = { startUpdateCheck() },
+                        onCheckUpdates = { updateViewModel.checkForUpdates() },
                         onInstallUpdate = { installUpdate() },
                         onOpenConsole = { openUrl("https://opencode.ai/console") },
                         onAddWidget = {
@@ -427,9 +374,9 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                     )
-                    showInstallDialog?.let { release ->
+                    installPrompt?.let { release ->
                         AlertDialog(
-                            onDismissRequest = { showInstallDialog = null },
+                            onDismissRequest = { updateViewModel.dismissInstallPrompt() },
                             title = {
                                 Text(stringResource(R.string.update_install_title, release.tag))
                             },
@@ -437,7 +384,7 @@ class MainActivity : ComponentActivity() {
                             confirmButton = {
                                 TextButton(
                                     onClick = {
-                                        showInstallDialog = null
+                                        updateViewModel.dismissInstallPrompt()
                                         installUpdate()
                                     },
                                 ) {
@@ -445,7 +392,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showInstallDialog = null }) {
+                                TextButton(onClick = { updateViewModel.dismissInstallPrompt() }) {
                                     Text(stringResource(R.string.action_later))
                                 }
                             },
