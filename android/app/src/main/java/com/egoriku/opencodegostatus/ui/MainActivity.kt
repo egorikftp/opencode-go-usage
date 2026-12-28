@@ -14,6 +14,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,7 +56,7 @@ class MainActivity : ComponentActivity() {
             val store = remember { SettingsStore(appContext) }
             var language by remember { mutableStateOf(store.language) }
             var apiKey by remember { mutableStateOf(store.apiKey) }
-            var intervalMinutes by remember { mutableStateOf(store.refreshIntervalMinutes) }
+            var intervalMinutes by remember { mutableIntStateOf(store.refreshIntervalMinutes) }
             var thresholdAlerts by remember { mutableStateOf(store.thresholdAlerts) }
             val notificationPermission = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
@@ -77,7 +79,7 @@ class MainActivity : ComponentActivity() {
             }
             var widgetFormat by remember { mutableStateOf(store.widgetFormat) }
             var widgetState by remember { mutableStateOf(store.loadWidgetState()) }
-            var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+            var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
             var refreshing by remember { mutableStateOf(false) }
             var saved by remember { mutableStateOf(false) }
             var oauthSignedIn by remember { mutableStateOf(store.hasOAuth) }
@@ -86,7 +88,7 @@ class MainActivity : ComponentActivity() {
             var signInPending by remember { mutableStateOf(false) }
             var signInError by remember { mutableStateOf<String?>(null) }
             var signInJob by remember { mutableStateOf<Job?>(null) }
-            var signInGeneration by remember { mutableStateOf(0) }
+            var signInGeneration by remember { mutableIntStateOf(0) }
             var updateStatus by remember { mutableStateOf<String?>(null) }
             var latestRelease by remember { mutableStateOf<LatestRelease?>(null) }
             val currentVersion = remember {
