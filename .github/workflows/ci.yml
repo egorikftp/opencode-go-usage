@@ -35,23 +35,24 @@ jobs:
         run: ./android/gradlew -p android :app:assembleRelease
 
   macos:
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up JDK
-        uses: actions/setup-java@v6
+      - name: Build macOS app in iDroid macOS guest
+        id: xcode
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@84a5f41f70956097befbd749592bf27a6d0f63d4 # v1.3.0
         with:
-          distribution: temurin
-          java-version: "25"
-          cache: gradle
-          cache-dependency-path: android/gradle/libs.versions.toml
+          free-disk-space: "true"
+          timeout: "3600"
+          command: |
+            set -eux
+            sh .github/scripts/build-macos-guest.sh
 
-      - name: Build macOS app
-        run: |
-          xcodebuild -project OpenCodeGoStatus.xcodeproj \
-            -scheme OpenCodeGoStatus \
-            -configuration Release \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO build
+      - name: Cleanup guest mount
+        if: always() && steps.xcode.outputs.cleanup != ''
+        env:
+          CLEANUP: ${{ steps.xcode.outputs.cleanup }}
+        run: bash "$CLEANUP"
