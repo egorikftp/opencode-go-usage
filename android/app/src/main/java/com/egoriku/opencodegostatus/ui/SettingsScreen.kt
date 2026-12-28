@@ -832,7 +832,7 @@ private fun usageColor(level: UsageLevel): Color {
     val dark = isSystemInDarkTheme()
     return when (level) {
         UsageLevel.NORMAL -> MaterialTheme.colorScheme.primary
-        UsageLevel.WARNING -> if (dark) Color(0xFFD4A857) else Color(0xFF9A6B24)
+        UsageLevel.WARNING -> if (dark) Color(0xFFF3C14B) else Color(0xFF8A5A00)
         UsageLevel.CRITICAL -> MaterialTheme.colorScheme.error
     }
 }

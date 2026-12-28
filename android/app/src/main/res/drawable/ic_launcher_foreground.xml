@@ -6,7 +6,7 @@
     <!-- Gauge arc segments: normal / warning / critical -->
     <path
         android:pathData="M37.03,70.97 A24,24 0 0,1 37.03,37.03"
-        android:strokeColor="#FFA8E6C1"
+        android:strokeColor="#FF9AF3D1"
         android:strokeWidth="6.3"
         android:strokeLineCap="butt"
         android:fillColor="#00000000" />
@@ -18,17 +18,17 @@
         android:fillColor="#00000000" />
     <path
         android:pathData="M70.97,37.03 A24,24 0 0,1 70.97,70.97"
-        android:strokeColor="#FFFF8A80"
+        android:strokeColor="#FFFFB4AB"
         android:strokeWidth="6.3"
         android:strokeLineCap="butt"
         android:fillColor="#00000000" />
     <!-- Rounded outer caps -->
     <path
         android:pathData="M37.03,67.82 a3.15,3.15 0 1,0 0,6.3 a3.15,3.15 0 1,0 0,-6.3"
-        android:fillColor="#FFA8E6C1" />
+        android:fillColor="#FF9AF3D1" />
     <path
         android:pathData="M70.97,67.82 a3.15,3.15 0 1,0 0,6.3 a3.15,3.15 0 1,0 0,-6.3"
-        android:fillColor="#FFFF8A80" />
+        android:fillColor="#FFFFB4AB" />
     <!-- Needle -->
     <path
         android:pathData="M54,54 L61.04,40.19"
@@ -42,5 +42,5 @@
         android:fillColor="#FFFFFFFF" />
     <path
         android:pathData="M54,52.4 a1.6,1.6 0 1,0 0,3.2 a1.6,1.6 0 1,0 0,-3.2"
-        android:fillColor="#FF1F5A42" />
+        android:fillColor="#FF004D39" />
 </vector>
