@@ -1,0 +1,60 @@
+name: Experimental macOS build on Linux
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-linux:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build macOS app in iDroid macOS guest
+        id: xcode
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@84a5f41f70956097befbd749592bf27a6d0f63d4 # v1.3.0
+        with:
+          free-disk-space: "true"
+          timeout: "3600"
+          command: |
+            set -eux
+            uname -a
+            sw_vers
+            xcodebuild -version
+            if [ -x /usr/libexec/java_home ] && /usr/libexec/java_home >/dev/null 2>&1; then
+              JAVA_HOME="$(/usr/libexec/java_home)"
+            else
+              echo "No system JDK in guest; downloading Temurin 25 for macOS arm64"
+              curl -fL --retry 3 -o /tmp/jdk25.tar.gz "https://api.adoptium.net/v3/binary/latest/25/ga/mac/aarch64/jdk/hotspot/normal/eclipse"
+              mkdir -p /tmp/jdk25 /Library/Java/JavaVirtualMachines
+              tar -xzf /tmp/jdk25.tar.gz -C /tmp/jdk25
+              jdk_dir="$(find /tmp/jdk25 -maxdepth 2 -name '*.jdk' -type d | head -n 1)"
+              rm -rf /Library/Java/JavaVirtualMachines/temurin-25.jdk
+              mv "$jdk_dir" /Library/Java/JavaVirtualMachines/temurin-25.jdk
+              JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home
+            fi
+            export JAVA_HOME
+            "$JAVA_HOME/bin/java" -version
+            xcodebuild -project OpenCodeGoStatus.xcodeproj \
+              -scheme OpenCodeGoStatus \
+              -configuration Release \
+              -derivedDataPath /work/workspace/build/DerivedData \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+
+      - name: Upload built app
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenCodeGoStatus-macos-linux-experiment
+          path: build/DerivedData/Build/Products/Release/OpenCodeGoStatus.app
+          if-no-files-found: error
+
+      - name: Cleanup guest mount
+        if: always() && steps.xcode.outputs.cleanup != ''
+        env:
+          CLEANUP: ${{ steps.xcode.outputs.cleanup }}
+        run: bash "$CLEANUP"
