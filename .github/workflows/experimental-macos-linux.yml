@@ -35,7 +35,7 @@ jobs:
               curl -fL --retry 3 -o /tmp/jdk25.tar.gz "https://api.adoptium.net/v3/binary/latest/25/ga/mac/aarch64/jdk/hotspot/normal/eclipse"
               mkdir -p /tmp/jdk25 /Library/Java/JavaVirtualMachines
               tar -xzf /tmp/jdk25.tar.gz -C /tmp/jdk25
-              jdk_dir="$(find /tmp/jdk25 -maxdepth 2 -name '*.jdk' -type d | head -n 1)"
+              jdk_dir="$(find /tmp/jdk25 -mindepth 1 -maxdepth 1 -type d -name 'jdk-*' | head -n 1)"
               rm -rf /Library/Java/JavaVirtualMachines/temurin-25.jdk
               mv "$jdk_dir" /Library/Java/JavaVirtualMachines/temurin-25.jdk
               JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home
