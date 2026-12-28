@@ -35,6 +35,8 @@ class AppStrings(private val context: Context) {
     val updateError: String = context.getString(R.string.update_error)
     fun appVersion(version: String): String = context.getString(R.string.app_version, version)
     fun updateAvailable(version: String): String = context.getString(R.string.update_available, version)
+    val settingsPreferences: String = context.getString(R.string.settings_preferences)
+    val settingsActions: String = context.getString(R.string.settings_actions)
     val settingsAccount: String = context.getString(R.string.settings_account)
     val settingsSignIn: String = context.getString(R.string.settings_sign_in)
     val settingsSignOut: String = context.getString(R.string.settings_sign_out)

@@ -55,6 +55,8 @@
     <string name="interval_1h">1 hour</string>
     <string name="interval_3h">3 hours</string>
     <string name="interval_1d">Once a day</string>
+    <string name="settings_preferences">Preferences</string>
+    <string name="settings_actions">Actions</string>
     <string name="settings_account">OpenCode account</string>
     <string name="settings_sign_in">Sign in with OpenCode</string>
     <string name="settings_sign_out">Sign out</string>
