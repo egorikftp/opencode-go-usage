@@ -337,13 +337,15 @@ private fun StatusCard(
                                 color = colors.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            text = stringResource(
-                                if (snapshot.extraUsage) R.string.status_extra_on else R.string.status_extra_off,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
+                        if (snapshot.extraUsageAvailable) {
+                            Text(
+                                text = stringResource(
+                                    if (snapshot.extraUsage) R.string.status_extra_on else R.string.status_extra_off,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
                         state.updatedAtMillis?.let { updatedAt ->
                             Text(
                                 text = stringResource(
@@ -397,11 +399,13 @@ private fun MeterRow(
                     text = windowTitleText(window.id),
                     style = MaterialTheme.typography.titleMediumEmphasized,
                 )
-                Text(
-                    text = "${window.usedFormatted} / ${window.limitFormatted}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (window.amountsAvailable) {
+                    Text(
+                        text = "${window.usedFormatted} / ${window.limitFormatted}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Text(
                 text = "${window.percent}%",

@@ -62,6 +62,7 @@ final class StatusModel: ObservableObject {
     @Published var endsAt: Date?
     @Published var canceled = false
     @Published var extraUsage = false
+    @Published var extraUsageAvailable = true
     @Published var error: StatusError?
     @Published var lastUpdated: Date?
     @Published var now = Date()
@@ -390,10 +391,36 @@ final class StatusModel: ObservableObject {
     }
 
     private func fetchStatus(token: String, orgId: String?) async -> FetchOutcome {
-        var req = URLRequest(url: URL(string: "https://opencode.ai/console/api/go/status")!)
+        await fetchJson(
+            url: "https://opencode.ai/console/api/go/status",
+            token: token,
+            orgId: orgId,
+            usageApi: false
+        )
+    }
+
+    private func fetchUsageApi(token: String) async -> FetchOutcome {
+        await fetchJson(
+            url: "https://opencode.ai/zen/go/v1/usage",
+            token: token,
+            orgId: nil,
+            usageApi: true
+        )
+    }
+
+    private func fetchJson(
+        url: String,
+        token: String,
+        orgId: String?,
+        usageApi: Bool
+    ) async -> FetchOutcome {
+        var req = URLRequest(url: URL(string: url)!)
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("OpenCodeGoStatus-macOS/0.1", forHTTPHeaderField: "User-Agent")
+        if usageApi {
+            req.setValue("opencode-go-status", forHTTPHeaderField: "x-opencode-session")
+        }
         if let orgId, !orgId.isEmpty {
             req.setValue(orgId, forHTTPHeaderField: "x-org-id")
         }
@@ -470,7 +497,13 @@ final class StatusModel: ObservableObject {
                     if oauthForbidden { throw StatusError.noGoSubscription }
                     throw StatusError.notConfigured
                 }
-                switch await fetchStatus(token: key, orgId: nil) {
+                var outcome = await fetchStatus(token: key, orgId: nil)
+                if case .ok = outcome {
+                    // Console accepts the key and returns full money meters.
+                } else {
+                    outcome = await fetchUsageApi(token: key)
+                }
+                switch outcome {
                 case .ok(let body):
                     try self.apply(body)
                 case .unauthorized:
@@ -528,6 +561,9 @@ final class StatusModel: ObservableObject {
     private func apply(_ body: String) throws {
         let parsed = StatusParser().parse(json: body)
         guard let snapshot = parsed.snapshot else {
+            if parsed.errorKind == .NO_SUBSCRIPTION {
+                throw StatusError.noGoSubscription
+            }
             throw StatusError.invalidResponse
         }
         let previousLevels = lastLevels
@@ -546,6 +582,7 @@ final class StatusModel: ObservableObject {
         }
         self.canceled = snapshot.cancelAtPeriodEnd
         self.extraUsage = snapshot.extraUsage
+        self.extraUsageAvailable = snapshot.extraUsageAvailable
         self.lastUpdated = Date()
         self.error = nil
     }
@@ -603,9 +640,11 @@ struct MeterRow: View {
                 Text(loc.t(titleKey))
                     .font(.system(size: 12, weight: .semibold))
                 Spacer(minLength: 8)
-                Text("\(w.usedFormatted) / \(w.limitFormatted)")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                if w.amountsAvailable {
+                    Text("\(w.usedFormatted) / \(w.limitFormatted)")
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
                 Text("\(w.percent)%")
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(statusColor)
@@ -684,7 +723,7 @@ struct PanelView: View {
                 }
             }
 
-            if !model.windows.isEmpty {
+            if !model.windows.isEmpty && model.extraUsageAvailable {
                 Text(loc.t(model.extraUsage ? "extra.on" : "extra.off"))
                     .font(.caption2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

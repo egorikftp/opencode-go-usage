@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.egoriku.opencodego.domain.ParseErrorKind
 import com.egoriku.opencodego.domain.StatusParser
 import com.egoriku.opencodego.domain.ThresholdPolicy
 import com.egoriku.opencodego.domain.UsageLevel
@@ -86,7 +87,9 @@ class StatusRepository(context: Context) {
             return@withContext false
         }
 
-        when (val result = fetchStatus(key, null)) {
+        val consoleResult = fetchStatus(key, null)
+        val result = if (consoleResult is FetchResult.Ok) consoleResult else fetchUsageApi(key)
+        when (result) {
             is FetchResult.Ok -> {
                 store.saveSnapshot(result.body, System.currentTimeMillis())
                 checkThresholds(result.body)
@@ -114,10 +117,21 @@ class StatusRepository(context: Context) {
         data class Failed(val kind: StoredErrorKind, val detail: String?) : FetchResult()
     }
 
-    private fun fetchStatus(token: String, orgId: String?): FetchResult {
+    private fun fetchStatus(token: String, orgId: String?): FetchResult =
+        fetchJson(STATUS_URL, token, orgId, usageApi = false)
+
+    private fun fetchUsageApi(token: String): FetchResult =
+        fetchJson(USAGE_URL, token, orgId = null, usageApi = true)
+
+    private fun fetchJson(
+        url: String,
+        token: String,
+        orgId: String?,
+        usageApi: Boolean,
+    ): FetchResult {
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(STATUS_URL).openConnection() as HttpURLConnection).apply {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
@@ -125,6 +139,7 @@ class StatusRepository(context: Context) {
                 setRequestProperty("Authorization", "Bearer $token")
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", AuthRepository.USER_AGENT)
+                if (usageApi) setRequestProperty("x-opencode-session", "opencode-go-status")
                 if (!orgId.isNullOrBlank()) setRequestProperty("x-org-id", orgId)
             }
 
@@ -138,6 +153,9 @@ class StatusRepository(context: Context) {
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val parsed = StatusParser().parse(body)
             if (parsed.snapshot == null) {
+                if (parsed.errorKind == ParseErrorKind.NO_SUBSCRIPTION) {
+                    return FetchResult.Forbidden
+                }
                 return FetchResult.Failed(StoredErrorKind.INVALID_RESPONSE, parsed.errorMessage)
             }
             return FetchResult.Ok(body)
@@ -195,6 +213,7 @@ class StatusRepository(context: Context) {
 
     companion object {
         const val STATUS_URL = "https://opencode.ai/console/api/go/status"
+        const val USAGE_URL = "https://opencode.ai/zen/go/v1/usage"
         private const val TIMEOUT_MS = 20_000
         private const val ALERT_CHANNEL_ID = "opencode_go_alerts"
         private const val ALERT_NOTIFICATION_ID = 1000
