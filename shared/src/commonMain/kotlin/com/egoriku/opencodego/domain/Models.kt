@@ -34,6 +34,7 @@ data class UsageWindow(
     val limitMicroCents: Long,
     val usedMicroCents: Long,
     val resetsAtEpochMillis: Long,
+    val amountsAvailable: Boolean = true,
 ) {
     val pct: Double
         get() = if (limitMicroCents > 0L) {
@@ -66,6 +67,7 @@ data class StatusSnapshot(
     val extraUsage: Boolean,
     val endsAtEpochMillis: Long?,
     val windows: List<UsageWindow>,
+    val extraUsageAvailable: Boolean = true,
 ) {
     val monthWindow: UsageWindow?
         get() = windows.firstOrNull { it.id == WINDOW_ID_MONTH }
@@ -75,10 +77,16 @@ data class StatusSnapshot(
         get() = monthWindow?.percent
 }
 
+enum class ParseErrorKind {
+    NO_SUBSCRIPTION,
+    INVALID_RESPONSE,
+}
+
 /** Result of [StatusParser.parse]; either [snapshot] or [errorMessage] is set. */
 data class ParseResult(
     val snapshot: StatusSnapshot?,
     val errorMessage: String?,
+    val errorKind: ParseErrorKind? = null,
 ) {
     val isSuccess: Boolean
         get() = snapshot != null

@@ -207,4 +207,111 @@ class StatusParserTest {
         assertNull(result.snapshot)
         assertNotNull(result.errorMessage)
     }
+
+    @Test
+    fun skipsRollingWindowWhenResetTimestampIsNull() {
+        val json = """
+            {
+              "product": "go",
+              "useBalance": false,
+              "access": {
+                "endsAt": "2027-01-27T13:51:15Z",
+                "cancelAtPeriodEnd": false,
+                "meters": {
+                  "fiveHour": {
+                    "resetsAt": null,
+                    "limitMicroCents": "12000000000",
+                    "usedMicroCents": "8000000"
+                  },
+                  "week": {
+                    "resetsAt": "2027-01-04T00:00:00Z",
+                    "limitMicroCents": "30000000000",
+                    "usedMicroCents": "370000000"
+                  },
+                  "month": {
+                    "resetsAt": "2027-01-27T13:51:15Z",
+                    "limitMicroCents": "60000000000",
+                    "usedMicroCents": "880000000"
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val result = parser.parse(json)
+
+        assertTrue(result.isSuccess)
+        val snapshot = assertNotNull(result.snapshot)
+        assertEquals(listOf("week", "month"), snapshot.windows.map { it.id })
+        assertEquals(1, snapshot.windows[0].percent)
+        assertTrue(snapshot.windows.all { it.amountsAvailable })
+        assertTrue(snapshot.extraUsageAvailable)
+    }
+
+    @Test
+    fun fallsBackToPeriodEndForMissingMonthReset() {
+        val json = """
+            {
+              "access": {
+                "endsAt": "2027-01-27T13:51:15Z",
+                "meters": {
+                  "month": {
+                    "resetsAt": null,
+                    "limitMicroCents": "60000000000",
+                    "usedMicroCents": "6000000000"
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val result = parser.parse(json)
+
+        val snapshot = assertNotNull(result.snapshot)
+        assertEquals(listOf("month"), snapshot.windows.map { it.id })
+        assertEquals(1801057875000L, snapshot.windows.single().resetsAtEpochMillis)
+    }
+
+    @Test
+    fun reportsEndedSubscriptionWhenAccessIsNull() {
+        val result = parser.parse("""{"product":"go","access":null}""")
+
+        assertNull(result.snapshot)
+        assertEquals(ParseErrorKind.NO_SUBSCRIPTION, result.errorKind)
+    }
+
+    @Test
+    fun parsesApiKeyUsageEndpoint() {
+        val json = """
+            {
+              "usage": {
+                "rolling": {
+                  "status": "ok",
+                  "percent": 0,
+                  "resetsAt": "2026-12-29T10:39:13.038Z"
+                },
+                "weekly": {
+                  "status": "ok",
+                  "percent": 1,
+                  "resetsAt": "2027-01-04T00:00:00.000Z"
+                },
+                "monthly": {
+                  "status": "ok",
+                  "percent": 1,
+                  "resetsAt": "2027-01-27T13:51:15.000Z"
+                }
+              }
+            }
+        """.trimIndent()
+
+        val result = parser.parse(json)
+
+        assertTrue(result.isSuccess)
+        val snapshot = assertNotNull(result.snapshot)
+        assertEquals(listOf("fiveHour", "week", "month"), snapshot.windows.map { it.id })
+        assertEquals(listOf(0, 1, 1), snapshot.windows.map { it.percent })
+        assertTrue(snapshot.windows.none { it.amountsAvailable })
+        assertFalse(snapshot.extraUsageAvailable)
+        assertNull(snapshot.endsAtEpochMillis)
+    }
 }

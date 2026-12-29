@@ -340,7 +340,7 @@ private fun MeterBlock(
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight(),
             )
-            if (showMoney) {
+            if (showMoney && window.amountsAvailable) {
                 Text(
                     text = "${window.usedFormatted} / ${window.limitFormatted}",
                     style = TextStyle(color = colors.secondaryText, fontSize = usedSize),
